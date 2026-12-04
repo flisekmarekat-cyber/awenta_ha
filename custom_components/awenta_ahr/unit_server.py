@@ -71,6 +71,13 @@ class UnitServer:
     async def stop(self):
         if self._server is not None:
             self._server.close()
+        # Send a clean WebSocket Close frame (1001 Going Away) so ESP32 units reconnect faster after a restart.
+        close_tasks = [
+            asyncio.wait_for(conn.send(8, b"\x03\xe9"), 0.5)
+            for conn in list(self._conns.values())
+        ]
+        if close_tasks:
+            await asyncio.gather(*close_tasks, return_exceptions=True)
         for conn in list(self._conns.values()):
             conn.close()
         for task in list(self._tasks):

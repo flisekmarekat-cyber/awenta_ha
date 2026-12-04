@@ -207,5 +207,19 @@ class ServerTest(unittest.IsolatedAsyncioTestCase):
         await unit.close()
 
 
+
+    async def test_stop_sends_websocket_close_frame(self):
+        unit = await self.start()
+        await unit.connect()
+        await unit.send(2, frames.encode_report(REPORT))
+        await self.wait_for(lambda: self.server.online(MAC))
+        await self.server.stop()
+        self.server = None
+        opcode, payload = await unit.recv()
+        self.assertEqual(opcode, 8)
+        self.assertEqual(payload, b"\x03\xe9")
+        await unit.close()
+
+
 if __name__ == "__main__":
     unittest.main()

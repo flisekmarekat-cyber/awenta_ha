@@ -1,8 +1,25 @@
 import logging
 
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_DEVICES, CONF_MODE, CONF_PORT, DEFAULT_PORT, DOMAIN, MODE_CLOUD, MODE_LOCAL, PLATFORMS
+from .const import (
+    CONF_DEVICES,
+    CONF_HYGRO_HIGH_GEAR,
+    CONF_HYGRO_HYSTERESIS,
+    CONF_HYGRO_LOW_GEAR,
+    CONF_HYGRO_SENSORS,
+    CONF_MODE,
+    CONF_PORT,
+    DEFAULT_HYGRO_HIGH_GEAR,
+    DEFAULT_HYGRO_HYSTERESIS,
+    DEFAULT_HYGRO_LOW_GEAR,
+    DEFAULT_PORT,
+    DOMAIN,
+    MODE_CLOUD,
+    MODE_LOCAL,
+    PLATFORMS,
+)
 from .awenta_api import AwentaAPI
 from .coordinator import AwentaCoordinator
 from .local_api import AwentaLocalAPI
@@ -19,11 +36,50 @@ def get_settings(entry):
     return mode, port
 
 
-def _snapshot(entry):
+def get_hygro_settings(entry):
+    """Return custom hygrostat configuration stored in entry options."""
+
+    sensors = dict(entry.options.get(CONF_HYGRO_SENSORS, {}))
+    hysteresis = float(entry.options.get(CONF_HYGRO_HYSTERESIS, DEFAULT_HYGRO_HYSTERESIS))
+    low_gear = int(entry.options.get(CONF_HYGRO_LOW_GEAR, DEFAULT_HYGRO_LOW_GEAR))
+    high_gear = int(entry.options.get(CONF_HYGRO_HIGH_GEAR, DEFAULT_HYGRO_HIGH_GEAR))
+
+    return sensors, hysteresis, low_gear, high_gear
+
+
+def entry_snapshot(entry, devices=None):
+    """Comparable snapshot of settings that require an integration reload when changed."""
 
     mode, port = get_settings(entry)
+    dev_map = entry.data.get(CONF_DEVICES, {}) if devices is None else devices
+    sensors, hysteresis, low_gear, high_gear = get_hygro_settings(entry)
 
-    return (mode, port, tuple(sorted(entry.data.get(CONF_DEVICES, {}).items())))
+    return (
+        mode,
+        port,
+        tuple(sorted(dev_map.items())),
+        tuple(sorted(sensors.items())),
+        hysteresis,
+        low_gear,
+        high_gear,
+    )
+
+
+def _cleanup_orphaned_hygrostat_entities(hass, entry):
+    """Remove custom hygrostat entities from the registry when a unit's external sensor was unbound."""
+
+    sensors, _, _, _ = get_hygro_settings(entry)
+    ent_reg = er.async_get(hass)
+    for entity_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
+        uid = entity_entry.unique_id or ""
+        if uid.endswith("_custom_hygrostat_target"):
+            mac = uid[: -len("_custom_hygrostat_target")]
+        elif uid.endswith("_custom_hygrostat"):
+            mac = uid[: -len("_custom_hygrostat")]
+        else:
+            continue
+        if not sensors.get(mac):
+            ent_reg.async_remove(entity_entry.entity_id)
 
 
 async def async_setup_entry(hass, entry):
@@ -40,7 +96,7 @@ async def async_setup_entry(hass, entry):
             devices[mac] = name
             stored = hass.data.get(DOMAIN, {}).get(entry.entry_id)
             if stored is not None:
-                stored["snapshot"] = (mode, port, tuple(sorted(devices.items())))  # one explicit reload, not two
+                stored["snapshot"] = entry_snapshot(entry, devices)  # one explicit reload, not two
             hass.config_entries.async_update_entry(entry, data={**entry.data, CONF_DEVICES: devices})
             hass.config_entries.async_schedule_reload(entry.entry_id)
 
@@ -54,7 +110,7 @@ async def async_setup_entry(hass, entry):
 
         try:
             await api.start()
-        except Exception as err:  # e.g. the port is already in use → HA retries later
+        except Exception as err:  # e.g. the port is already in use -> HA retries later
             await api.stop()
             raise ConfigEntryNotReady(f"Awenta unit server could not start on port {port}: {err}") from err
 
@@ -67,7 +123,7 @@ async def async_setup_entry(hass, entry):
 
         try:
             await api.start()
-        except Exception as err:  # cloud unreachable, wrong login or unexpected answer → HA retries later
+        except Exception as err:  # cloud unreachable, wrong login or unexpected answer -> HA retries later
             await api.stop()
             raise ConfigEntryNotReady(f"Awenta cloud not available: {err}") from err
 
@@ -76,7 +132,8 @@ async def async_setup_entry(hass, entry):
     hass.data[DOMAIN][entry.entry_id] = {
         "api": api,
         "coordinator": coordinator,
-        "snapshot": _snapshot(entry),
+        "snapshot": entry_snapshot(entry),
+        "hygrostat": {},
     }
 
     if mode == MODE_CLOUD:
@@ -84,8 +141,10 @@ async def async_setup_entry(hass, entry):
         names = {device["mac"]: device["name"] for device in api.devices}
         if names and names != entry.data.get(CONF_DEVICES):
             data = {**entry.data, CONF_DEVICES: names}
-            hass.data[DOMAIN][entry.entry_id]["snapshot"] = (mode, port, tuple(sorted(names.items())))
+            hass.data[DOMAIN][entry.entry_id]["snapshot"] = entry_snapshot(entry, names)
             hass.config_entries.async_update_entry(entry, data=data)
+
+    _cleanup_orphaned_hygrostat_entities(hass, entry)
 
     entry.async_on_unload(entry.add_update_listener(_entry_updated))
 
@@ -95,11 +154,11 @@ async def async_setup_entry(hass, entry):
 
 
 async def _entry_updated(hass, entry):
-    """Reload when the connection mode, port or unit names changed (not for our own bookkeeping updates)."""
+    """Reload when the connection mode, port, unit names or hygrostat settings changed."""
 
     stored = hass.data.get(DOMAIN, {}).get(entry.entry_id)
 
-    if stored is None or stored["snapshot"] == _snapshot(entry):
+    if stored is None or stored["snapshot"] == entry_snapshot(entry):
         return
 
     await hass.config_entries.async_reload(entry.entry_id)

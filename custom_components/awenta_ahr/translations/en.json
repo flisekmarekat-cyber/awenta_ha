@@ -31,16 +31,64 @@
   "options": {
     "step": {
       "init": {
-        "title": "Awenta HRV connection",
-        "description": "Switching mode reloads the integration. Local mode needs ahr.awenta.pl to point at this Home Assistant. Unit names are used for entity names of newly created entities.",
+        "title": "Awenta HRV settings",
+        "description": "Choose what you want to configure.",
+        "menu_options": {
+          "connection": "Connection & custom hygrostat defaults",
+          "select_unit": "Units: names & external humidity sensors"
+        }
+      },
+      "connection": {
+        "title": "Connection & custom hygrostat",
+        "description": "Saving changes reloads the integration. Local mode needs ahr.awenta.pl to point at this Home Assistant.",
         "data": {
           "mode": "Mode",
-          "port": "Local port"
+          "port": "Local port",
+          "hygro_hysteresis": "Custom hygrostat hysteresis (%)",
+          "hygro_low_gear": "Custom hygrostat gear below threshold",
+          "hygro_high_gear": "Custom hygrostat gear above threshold"
+        }
+      },
+      "select_unit": {
+        "title": "Select unit",
+        "description": "Choose which Awenta unit to rename or bind to an external humidity sensor.",
+        "data": {
+          "unit_mac": "Awenta unit"
+        }
+      },
+      "unit_settings": {
+        "title": "Unit settings",
+        "description": "Configure {name} ({mac}). Select an optional humidity sensor to enable the custom software hygrostat, or clear the field to disable and remove its entities.",
+        "data": {
+          "unit_name": "Unit name",
+          "hygro_sensor": "External humidity sensor (optional)"
         }
       }
     },
     "error": {
-      "cloud_needs_account": "This entry was created in local mode and has no Awenta account; add a cloud entry instead."
+      "cloud_needs_account": "This entry was created in local mode and has no Awenta account; add a cloud entry instead.",
+      "invalid_gear_range": "High gear must be higher than low gear."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "local": "Local (units connect to Home Assistant)",
+        "cloud": "Awenta cloud (account)"
+      }
+    },
+    "hygro_low_gear": {
+      "options": {
+        "0": "Off (power off unit)",
+        "1": "Gear 1 (Low)",
+        "2": "Gear 2 (Medium)"
+      }
+    },
+    "hygro_high_gear": {
+      "options": {
+        "2": "Gear 2 (Medium)",
+        "3": "Gear 3 (High)"
+      }
     }
   }
 }

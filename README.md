@@ -1,13 +1,12 @@
 # Awenta HRV Home Assistant Integration
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=MrHorvatHD&repository=awenta_ha&category=Integration)
-[![GitHub Release](https://img.shields.io/github/v/release/MrHorvatHD/awenta_ha?label=release&style=flat-square)](https://github.com/MrHorvatHD/awenta_ha/releases)
-[![License](https://img.shields.io/github/license/MrHorvatHD/awenta_ha?style=flat-square)](https://github.com/MrHorvatHD/awenta_ha/blob/master/LICENSE)
+[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=flisekmarekat-cyber&repository=awenta_ha&category=Integration)
+[![GitHub Release](https://img.shields.io/github/v/release/flisekmarekat-cyber/awenta_ha?label=release&style=flat-square)](https://github.com/flisekmarekat-cyber/awenta_ha/releases)
+[![License](https://img.shields.io/github/license/flisekmarekat-cyber/awenta_ha?style=flat-square)](https://github.com/flisekmarekat-cyber/awenta_ha/blob/master/LICENSE)
 
 ---
 
-> Maintained fork of [MateiiK/awenta_ha](https://github.com/MateiiK/awenta_ha) (original by MateiK, MIT) — the upstream
-> project is inactive. **2.0 adds fully local control: Home Assistant itself is the server the units connect to, no Awenta
+> Fork of [MrHorvatHD/awenta_ha](https://github.com/MrHorvatHD/awenta_ha) (based on [MateiiK/awenta_ha](https://github.com/MateiiK/awenta_ha), MIT). Adds optional custom software hygrostat (with any external Home Assistant humidity sensor and hysteresis), Polish translations, and cleaner WebSocket shutdown on HA restart. **2.0 adds fully local control: Home Assistant itself is the server the units connect to, no Awenta
 > cloud or account needed.** The cloud mode of 1.x is still there as a fallback.
 
 ## Overview
@@ -25,7 +24,7 @@ This integration adds support for **Awenta HRV (Heat Recovery Ventilation) units
 ## Installation
 
 ### HACS (recommended)
-1. HACS → Integrations → ⋮ → Custom repositories → `https://github.com/MrHorvatHD/awenta_ha`, category **Integration**
+1. HACS → Integrations → ⋮ → Custom repositories → `https://github.com/flisekmarekat-cyber/awenta_ha`, category **Integration**
 2. Download and restart Home Assistant
 3. **Settings → Devices & services → Add integration → Awenta HRV** and choose **Local** or **Cloud**
 
@@ -62,8 +61,7 @@ choose *cloud* again and delete the DNS record.
 
 **What local mode cannot do:** the official Awenta app stops working while the DNS record is in place (it talks to the cloud
 about units that are connected to Home Assistant instead); firmware updates from Awenta and the master/slave *synchro* command
-are not available. The protocol also allows hygrostat, timer and night-mode settings — they are decoded (see
-[docs/protocol.md](docs/protocol.md)) but not exposed as entities yet.
+are not available. The protocol also allows night-mode settings — they are decoded (see [docs/protocol.md](docs/protocol.md)) but not exposed as entities yet (hygrostat and timer are exposed as selects).
 
 ## Cloud mode
 
@@ -83,6 +81,23 @@ Awenta's cloud. It is the fallback if local mode does not fit.
 | `sensor.<unit>_filter_hours_left` | hours until the filter must be replaced (2160 after a reset) |
 | `button.<unit>_display` | one DISP press: dimmed → humidity → temperature → clock → automatic → dimmed … The unit does not report which screen it shows, so to reach a given screen from an automation keep track of the position yourself (e.g. an `input_select`) |
 | `button.<unit>_filter_reset` | filter hours back to 2160 after a filter change. Only works **while the unit is running** (the unit ignores it otherwise, the official app hides the option) — pressing it while the unit is off fails with an explanation |
+
+## Custom hygrostat (external humidity sensor)
+
+If you have your own humidity sensor in Home Assistant (e.g. a Zigbee, BLE, or ESPHome sensor in the room/bathroom) — or want hysteresis and a gentler low gear instead of the unit's built-in 10% step hygrostat — you can bind it optionally per unit:
+
+1. Open **Settings → Devices & services → Awenta HRV → Configure**.
+2. Open **Units: names & external humidity sensors**, select the unit (automatically opened if you have one), and choose any Home Assistant humidity sensor (clear the field to disable and automatically remove its entities).
+3. Under **Connection & custom hygrostat defaults**, configure **hysteresis (%)**, **low gear** (`Off`, `Gear 1`, or `Gear 2`), and **high gear** (`Gear 2` or `Gear 3`).
+
+For each unit with an assigned sensor, two extra entities are created:
+
+| Entity | Description |
+|---|---|
+| `switch.<unit>_custom_hygrostat` | Enables/disables the custom software hygrostat (persists state & hysteresis across HA restarts, survives transient sensor dropouts, retries on send errors) |
+| `number.<unit>_custom_hygrostat_target` | Target humidity threshold (30–90 %, step 1 %, default 60 %, persisted via `RestoreNumber`) |
+
+When humidity reaches **target**, the unit switches to **high gear** (automatically turning off the built-in Awenta hygrostat if active, with a short settle delay after power-on). Once humidity drops to **target − hysteresis**, it returns to **low gear** (or powers off if `Off` was selected).
 
 ## Upgrading from 1.x
 
@@ -129,5 +144,5 @@ If you like this integration, you can support development:
 
 ## License
 
-MIT License — see [LICENSE](https://github.com/MrHorvatHD/awenta_ha/blob/master/LICENSE)
+MIT License — see [LICENSE](https://github.com/flisekmarekat-cyber/awenta_ha/blob/master/LICENSE)
 

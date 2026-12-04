@@ -1,0 +1,94 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Awenta HRV",
+        "description": "Tryb lokalny: rekuperatory łączą się bezpośrednio z Home Assistant (wymaga lokalnego wpisu DNS z README). Tryb chmurowy: sterowanie przez chmurę Awenty z użyciem konta.",
+        "menu_options": {
+          "local": "Lokalny (rekuperatory łączą się z Home Assistant)",
+          "cloud": "Chmura Awenta (konto)"
+        }
+      },
+      "local": {
+        "title": "Tryb lokalny",
+        "description": "Home Assistant nasłuchuje na tym porcie. Skieruj domenę ahr.awenta.pl na adres IP Home Assistant (zobacz README) i zrestartuj zasilanie rekuperatora.",
+        "data": {
+          "port": "Port"
+        }
+      },
+      "cloud": {
+        "title": "Chmura Awenta",
+        "data": {
+          "email": "Email",
+          "password": "Hasło"
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "To połączenie jest już skonfigurowane"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Ustawienia Awenta HRV",
+        "description": "Wybierz, co chcesz skonfigurować.",
+        "menu_options": {
+          "connection": "Połączenie i parametry własnego higrostatu",
+          "select_unit": "Rekuperatory: nazwy i własne czujniki wilgotności"
+        }
+      },
+      "connection": {
+        "title": "Połączenie i własny higrostat",
+        "description": "Zapisanie zmian przeładuje integrację. Tryb lokalny wymaga przekierowania ahr.awenta.pl na adres IP Home Assistant.",
+        "data": {
+          "mode": "Tryb pracy",
+          "port": "Port lokalny",
+          "hygro_hysteresis": "Histereza własnego higrostatu (%)",
+          "hygro_low_gear": "Bieg poniżej progu (własny higrostat)",
+          "hygro_high_gear": "Bieg powyżej progu (własny higrostat)"
+        }
+      },
+      "select_unit": {
+        "title": "Wybierz rekuperator",
+        "description": "Wybierz jednostkę Awenta, której nazwę lub własny czujnik wilgotności chcesz zmienić.",
+        "data": {
+          "unit_mac": "Rekuperator Awenta"
+        }
+      },
+      "unit_settings": {
+        "title": "Ustawienia rekuperatora",
+        "description": "Konfiguracja jednostki {name} ({mac}). Wskaż opcjonalny czujnik wilgotności, aby włączyć programowy higrostat z histerezą, albo wyczyść pole, aby go wyłączyć i usunąć jego encje.",
+        "data": {
+          "unit_name": "Nazwa rekuperatora",
+          "hygro_sensor": "Własny czujnik wilgotności (opcjonalny)"
+        }
+      }
+    },
+    "error": {
+      "cloud_needs_account": "Ten wpis został utworzony w trybie lokalnym bez konta Awenty — dodaj osobny wpis chmurowy.",
+      "invalid_gear_range": "Bieg powyżej progu musi być wyższy niż bieg poniżej progu."
+    }
+  },
+  "selector": {
+    "mode": {
+      "options": {
+        "local": "Lokalny (rekuperatory łączą się z Home Assistant)",
+        "cloud": "Chmura Awenta (konto)"
+      }
+    },
+    "hygro_low_gear": {
+      "options": {
+        "0": "Wyłączony (zatrzymaj rekuperator)",
+        "1": "Bieg 1 (Niski)",
+        "2": "Bieg 2 (Średni)"
+      }
+    },
+    "hygro_high_gear": {
+      "options": {
+        "2": "Bieg 2 (Średni)",
+        "3": "Bieg 3 (Wysoki)"
+      }
+    }
+  }
+}
