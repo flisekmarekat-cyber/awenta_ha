@@ -6,7 +6,7 @@
 
 ---
 
-> Fork of [MrHorvatHD/awenta_ha](https://github.com/MrHorvatHD/awenta_ha) (based on [MateiiK/awenta_ha](https://github.com/MateiiK/awenta_ha), MIT). Adds optional custom software hygrostat (with any external Home Assistant humidity sensor and hysteresis), master/slave `Synchro on`/`Synchro off` buttons & debug payload logging in Cloud mode, Polish translations, and cleaner WebSocket shutdown on HA restart. **2.0 adds fully local control: Home Assistant itself is the server the units connect to, no Awenta
+> Fork of [MrHorvatHD/awenta_ha](https://github.com/MrHorvatHD/awenta_ha) (based on [MateiiK/awenta_ha](https://github.com/MateiiK/awenta_ha), MIT). Adds optional custom software hygrostat (with any external Home Assistant humidity sensor and hysteresis), bidirectional master/slave `Synchro` switch (`sync_recuperation_adv`) & debug payload logging in Cloud mode, Polish translations, and cleaner WebSocket shutdown on HA restart. **2.0 adds fully local control: Home Assistant itself is the server the units connect to, no Awenta
 > cloud or account needed.** The cloud mode of 1.x is still there as a fallback.
 
 ## Overview
@@ -81,7 +81,7 @@ Awenta's cloud. It is the fallback if local mode does not fit.
 | `sensor.<unit>_filter_hours_left` | hours until the filter must be replaced (2160 after a reset) |
 | `button.<unit>_display` | one DISP press: dimmed → humidity → temperature → clock → automatic → dimmed … The unit does not report which screen it shows, so to reach a given screen from an automation keep track of the position yourself (e.g. an `input_select`) |
 | `button.<unit>_filter_reset` | filter hours back to 2160 after a filter change. Only works **while the unit is running** (the unit ignores it otherwise, the official app hides the option) — pressing it while the unit is off fails with an explanation |
-| `button.<unit>_synchro_on`, `button.<unit>_synchro_off` | enable or disable master/slave synchronization (**Cloud mode only**; sends `set_synchro_on` / `set_synchro_off`) |
+| `switch.<unit>_synchro` | master/slave synchronization (**Cloud mode only**; live state from `sync_recuperation_adv`, sends `set_synchro_on` / `set_synchro_off`) |
 
 ## Custom hygrostat (external humidity sensor)
 

@@ -65,13 +65,19 @@ def entry_snapshot(entry, devices=None):
     )
 
 
-def _cleanup_orphaned_hygrostat_entities(hass, entry):
-    """Remove custom hygrostat entities from the registry when a unit's external sensor was unbound."""
+def _cleanup_orphaned_entities(hass, entry, supports_synchro):
+    """Remove obsolete or unbound entities from the registry."""
 
     sensors, _, _, _ = get_hygro_settings(entry)
     ent_reg = er.async_get(hass)
     for entity_entry in list(er.async_entries_for_config_entry(ent_reg, entry.entry_id)):
         uid = entity_entry.unique_id or ""
+        if uid.endswith("_synchro_on") or uid.endswith("_synchro_off"):
+            ent_reg.async_remove(entity_entry.entity_id)
+            continue
+        if uid.endswith("_synchro") and not supports_synchro:
+            ent_reg.async_remove(entity_entry.entity_id)
+            continue
         if uid.endswith("_custom_hygrostat_target"):
             mac = uid[: -len("_custom_hygrostat_target")]
         elif uid.endswith("_custom_hygrostat"):
@@ -144,7 +150,7 @@ async def async_setup_entry(hass, entry):
             hass.data[DOMAIN][entry.entry_id]["snapshot"] = entry_snapshot(entry, names)
             hass.config_entries.async_update_entry(entry, data=data)
 
-    _cleanup_orphaned_hygrostat_entities(hass, entry)
+    _cleanup_orphaned_entities(hass, entry, bool(getattr(api, "supports_synchro", False)))
 
     entry.async_on_unload(entry.add_update_listener(_entry_updated))
 

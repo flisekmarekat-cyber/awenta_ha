@@ -1,4 +1,4 @@
-"""Synchro button and Cloud API debug logging tests (stdlib only)."""
+"""Synchro switch and Cloud API debug logging tests (stdlib only)."""
 import importlib.util
 import json
 import logging
@@ -12,9 +12,14 @@ def _install_stubs():
     ha = types.ModuleType("homeassistant")
     ha_comp = types.ModuleType("homeassistant.components")
     ha_button = types.ModuleType("homeassistant.components.button")
+    ha_switch = types.ModuleType("homeassistant.components.switch")
+    ha_const = types.ModuleType("homeassistant.const")
+    ha_core = types.ModuleType("homeassistant.core")
     ha_exc = types.ModuleType("homeassistant.exceptions")
     ha_helpers = types.ModuleType("homeassistant.helpers")
     ha_aio = types.ModuleType("homeassistant.helpers.aiohttp_client")
+    ha_event = types.ModuleType("homeassistant.helpers.event")
+    ha_restore = types.ModuleType("homeassistant.helpers.restore_state")
     ha_coord = types.ModuleType("homeassistant.helpers.update_coordinator")
     ha_devreg = types.ModuleType("homeassistant.helpers.device_registry")
     ha_util = types.ModuleType("homeassistant.util")
@@ -27,6 +32,16 @@ def _install_stubs():
     class ButtonEntity:
         pass
 
+    class SwitchEntity:
+        pass
+
+    class ExtraStoredData:
+        def as_dict(self):
+            raise NotImplementedError
+
+    class RestoreEntity:
+        pass
+
     class CoordinatorEntity:
         def __init__(self, coordinator):
             self.coordinator = coordinator
@@ -36,8 +51,15 @@ def _install_stubs():
             return True
 
     ha_button.ButtonEntity = ButtonEntity
+    ha_switch.SwitchEntity = SwitchEntity
+    ha_const.STATE_UNAVAILABLE = "unavailable"
+    ha_const.STATE_UNKNOWN = "unknown"
+    ha_core.callback = lambda fn: fn
     ha_exc.HomeAssistantError = HomeAssistantError
     ha_aio.async_get_clientsession = lambda hass: None
+    ha_event.async_track_state_change_event = lambda hass, ids, cb: (lambda: None)
+    ha_restore.ExtraStoredData = ExtraStoredData
+    ha_restore.RestoreEntity = RestoreEntity
     ha_coord.CoordinatorEntity = CoordinatorEntity
     ha_devreg.DeviceInfo = dict
     ha_ssl.get_default_context = lambda: None
@@ -46,9 +68,14 @@ def _install_stubs():
         "homeassistant": ha,
         "homeassistant.components": ha_comp,
         "homeassistant.components.button": ha_button,
+        "homeassistant.components.switch": ha_switch,
+        "homeassistant.const": ha_const,
+        "homeassistant.core": ha_core,
         "homeassistant.exceptions": ha_exc,
         "homeassistant.helpers": ha_helpers,
         "homeassistant.helpers.aiohttp_client": ha_aio,
+        "homeassistant.helpers.event": ha_event,
+        "homeassistant.helpers.restore_state": ha_restore,
         "homeassistant.helpers.update_coordinator": ha_coord,
         "homeassistant.helpers.device_registry": ha_devreg,
         "homeassistant.util": ha_util,
@@ -60,7 +87,7 @@ def _install_stubs():
 class _FakeAPI:
     def __init__(self, supports_synchro):
         self.supports_synchro = supports_synchro
-        self.devices = [{"mac": "7C:87:CE:08:B4:50", "name": "kuchnia"}]
+        self.devices = [{"mac": "7C:87:CE:07:B7:B8", "name": "sypialnia"}]
         self.sent = []
 
     def online(self, mac):
@@ -87,9 +114,10 @@ class SynchroAndCloudAPITest(unittest.IsolatedAsyncioTestCase):
         comp_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "custom_components", "awenta_ahr"))
         pkg = types.ModuleType("awenta_ahr_synchro_pkg")
         pkg.__path__ = [comp_dir]
+        pkg.get_hygro_settings = lambda entry: ({}, 3.0, 1, 3)
         sys.modules["awenta_ahr_synchro_pkg"] = pkg
 
-        for sub in ("const", "entity", "button", "awenta_api"):
+        for sub in ("const", "entity", "hygrostat", "button", "switch", "awenta_api"):
             spec = importlib.util.spec_from_file_location(
                 f"awenta_ahr_synchro_pkg.{sub}", os.path.join(comp_dir, f"{sub}.py")
             )
@@ -99,6 +127,7 @@ class SynchroAndCloudAPITest(unittest.IsolatedAsyncioTestCase):
 
         self.const = sys.modules["awenta_ahr_synchro_pkg.const"]
         self.button = sys.modules["awenta_ahr_synchro_pkg.button"]
+        self.switch = sys.modules["awenta_ahr_synchro_pkg.switch"]
         self.awenta_api = sys.modules["awenta_ahr_synchro_pkg.awenta_api"]
 
     async def asyncTearDown(self):
@@ -107,46 +136,63 @@ class SynchroAndCloudAPITest(unittest.IsolatedAsyncioTestCase):
                 del sys.modules[key]
         sys.modules.update(self._saved_modules)
 
-    async def test_setup_entry_creates_synchro_buttons_only_when_supported(self):
+    async def test_synchro_switch_created_only_in_cloud_mode_and_tracks_live_state(self):
+        mac = "7C:87:CE:07:B7:B8"
         entry = types.SimpleNamespace(entry_id="e1")
         coord = types.SimpleNamespace(data={})
 
-        # Cloud API (supports_synchro=True) -> 4 buttons
+        # Cloud API -> switch.<unit>_synchro created even without external hygrostat sensor
         cloud_api = _FakeAPI(supports_synchro=True)
-        hass = types.SimpleNamespace(data={self.const.DOMAIN: {"e1": {"api": cloud_api, "coordinator": coord}}})
-        added_cloud = []
-        await self.button.async_setup_entry(hass, entry, added_cloud.extend)
-        unique_ids = [e._attr_unique_id for e in added_cloud]
+        hass = types.SimpleNamespace(
+            data={self.const.DOMAIN: {"e1": {"api": cloud_api, "coordinator": coord, "hygrostat": {}}}}
+        )
+        added_switches = []
+        await self.switch.async_setup_entry(hass, entry, added_switches.extend)
+        self.assertEqual([e._attr_unique_id for e in added_switches], [f"{mac}_synchro"])
+
+        synchro = added_switches[0]
+        # Before first cloud report -> None (unknown)
+        self.assertIsNone(synchro.is_on)
+        self.assertEqual(synchro.extra_state_attributes, {})
+
+        # Cloud report with sync_recuperation_adv = False
+        coord.data[mac] = {
+            "sync_recuperation_adv": False,
+            "sync_recuperation_master": False,
+            "master_slave_mode": True,
+        }
+        self.assertFalse(synchro.is_on)
         self.assertEqual(
-            unique_ids,
-            [
-                "7C:87:CE:08:B4:50_display",
-                "7C:87:CE:08:B4:50_filter_reset",
-                "7C:87:CE:08:B4:50_synchro_on",
-                "7C:87:CE:08:B4:50_synchro_off",
-            ],
+            synchro.extra_state_attributes,
+            {"master_slave_mode": True, "sync_recuperation_master": False},
         )
 
-        # Press both synchro buttons (even when unit power is False)
-        await added_cloud[2].async_press()
-        await added_cloud[3].async_press()
+        # Turn on & verify command + reflected state
+        await synchro.async_turn_on()
+        coord.data[mac]["sync_recuperation_adv"] = True
+        self.assertTrue(synchro.is_on)
+
+        # Turn off & verify command
+        await synchro.async_turn_off()
         self.assertEqual(
             cloud_api.sent,
             [
-                ("7C:87:CE:08:B4:50", {"act": "set_synchro_on"}),
-                ("7C:87:CE:08:B4:50", {"act": "set_synchro_off"}),
+                (mac, {"act": "set_synchro_on"}),
+                (mac, {"act": "set_synchro_off"}),
             ],
         )
 
-        # Local API (supports_synchro=False) -> only 2 buttons
+        # Legacy synchro buttons must no longer be created
+        added_buttons = []
+        await self.button.async_setup_entry(hass, entry, added_buttons.extend)
+        self.assertEqual([e._attr_unique_id for e in added_buttons], [f"{mac}_display", f"{mac}_filter_reset"])
+
+        # Local API -> no synchro switch created
         local_api = _FakeAPI(supports_synchro=False)
         hass.data[self.const.DOMAIN]["e1"]["api"] = local_api
-        added_local = []
-        await self.button.async_setup_entry(hass, entry, added_local.extend)
-        self.assertEqual(
-            [e._attr_unique_id for e in added_local],
-            ["7C:87:CE:08:B4:50_display", "7C:87:CE:08:B4:50_filter_reset"],
-        )
+        added_local_switches = []
+        await self.switch.async_setup_entry(hass, entry, added_local_switches.extend)
+        self.assertEqual(added_local_switches, [])
 
     async def test_cloud_api_send_does_not_mutate_and_redacts_credentials_in_debug_log(self):
         api = self.awenta_api.AwentaAPI(None, "user@example.com", "secret")
@@ -161,15 +207,12 @@ class SynchroAndCloudAPITest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(self.awenta_api._LOGGER, level=logging.DEBUG) as logs:
             await api.send(mac, original)
 
-        # Caller dict must remain unmutated
         self.assertEqual(original, {"act": "set_synchro_off"})
-        # Outbound JSON contains credentials and mac
         sent_obj = json.loads(ws.messages[0])
         self.assertEqual(
             sent_obj,
             {"act": "set_synchro_off", "id": "SECRET_ID", "key": "SECRET_KEY", "mac": mac},
         )
-        # Debug log must include the command but never leak id or key
         joined_logs = "\n".join(logs.output)
         self.assertIn("set_synchro_off", joined_logs)
         self.assertNotIn("SECRET_ID", joined_logs)

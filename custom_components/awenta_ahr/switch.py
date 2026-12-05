@@ -52,12 +52,18 @@ async def async_setup_entry(hass, entry, async_add_entities):
     api = data["api"]
     coordinator = data["coordinator"]
     hygro_store = data["hygrostat"]
+    supports_synchro = bool(getattr(api, "supports_synchro", False))
 
     sensors, hysteresis, low_gear, high_gear = get_hygro_settings(entry)
 
     entities = []
     for device in api.devices:
         mac = device["mac"]
+        name = device["name"]
+
+        if supports_synchro:
+            entities.append(AwentaSynchroSwitch(coordinator, api, mac, name))
+
         sensor_entity_id = sensors.get(mac)
         if not sensor_entity_id:
             continue
@@ -67,7 +73,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
             coordinator,
             api,
             mac,
-            device["name"],
+            name,
             sensor_entity_id,
             hysteresis,
             low_gear,
@@ -78,6 +84,45 @@ async def async_setup_entry(hass, entry, async_add_entities):
         entities.append(entity)
 
     async_add_entities(entities)
+
+
+class AwentaSynchroSwitch(AwentaEntity, SwitchEntity):
+    """Master/slave synchronization switch with live feedback (Cloud mode only)."""
+
+    _attr_icon = "mdi:sync"
+
+    def __init__(self, coordinator, api, mac, name):
+        super().__init__(coordinator, api, mac, name)
+
+        self._attr_name = f"{name} Synchro"
+        self._attr_unique_id = f"{mac}_synchro"
+
+    @property
+    def _data(self):
+        return self.coordinator.data.get(self.mac, {})
+
+    @property
+    def is_on(self):
+        data = self._data
+        if "sync_recuperation_adv" not in data:
+            return None
+        return bool(data["sync_recuperation_adv"])
+
+    @property
+    def extra_state_attributes(self):
+        data = self._data
+        attrs = {}
+        if "master_slave_mode" in data:
+            attrs["master_slave_mode"] = bool(data["master_slave_mode"])
+        if "sync_recuperation_master" in data:
+            attrs["sync_recuperation_master"] = bool(data["sync_recuperation_master"])
+        return attrs
+
+    async def async_turn_on(self, **kwargs):
+        await self.api.send(self.mac, {"act": "set_synchro_on"})
+
+    async def async_turn_off(self, **kwargs):
+        await self.api.send(self.mac, {"act": "set_synchro_off"})
 
 
 class AwentaCustomHygrostatSwitch(AwentaEntity, SwitchEntity, RestoreEntity):

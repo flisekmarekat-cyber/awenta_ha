@@ -11,7 +11,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
     api = data["api"]
     coordinator = data["coordinator"]
-    supports_synchro = bool(getattr(api, "supports_synchro", False))
 
     entities = []
 
@@ -21,10 +20,6 @@ async def async_setup_entry(hass, entry, async_add_entities):
 
         entities.append(AwentaDisplayButton(coordinator, api, mac, name))
         entities.append(AwentaFilterResetButton(coordinator, api, mac, name))
-
-        if supports_synchro:
-            entities.append(AwentaSynchroOnButton(coordinator, api, mac, name))
-            entities.append(AwentaSynchroOffButton(coordinator, api, mac, name))
 
     async_add_entities(entities)
 
@@ -81,37 +76,3 @@ class AwentaFilterResetButton(AwentaEntity, ButtonEntity):
             )
 
         await self.api.send(self.mac, {"act": "set_filter_reset"})
-
-
-class AwentaSynchroOnButton(AwentaEntity, ButtonEntity):
-    """Enable master/slave synchronization (Cloud mode only)."""
-
-    _attr_icon = "mdi:sync"
-
-    def __init__(self, coordinator, api, mac, name):
-
-        super().__init__(coordinator, api, mac, name)
-
-        self._attr_name = f"{name} Synchro on"
-        self._attr_unique_id = f"{mac}_synchro_on"
-
-    async def async_press(self):
-
-        await self.api.send(self.mac, {"act": "set_synchro_on"})
-
-
-class AwentaSynchroOffButton(AwentaEntity, ButtonEntity):
-    """Disable master/slave synchronization (Cloud mode only)."""
-
-    _attr_icon = "mdi:sync-off"
-
-    def __init__(self, coordinator, api, mac, name):
-
-        super().__init__(coordinator, api, mac, name)
-
-        self._attr_name = f"{name} Synchro off"
-        self._attr_unique_id = f"{mac}_synchro_off"
-
-    async def async_press(self):
-
-        await self.api.send(self.mac, {"act": "set_synchro_off"})
