@@ -1,16 +1,22 @@
 import asyncio
-import websockets
 import hashlib
 import json
+import logging
 import urllib.parse
+
+import websockets
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util.ssl import get_default_context
 
 from .const import API_URL, WS_URL
 
+_LOGGER = logging.getLogger(__name__)
+
 
 class AwentaAPI:
+
+    supports_synchro = True
 
     def __init__(self, hass, email, password):
 
@@ -126,6 +132,11 @@ class AwentaAPI:
             raise RuntimeError(f"unexpected device list from the Awenta cloud: {result[:200]}")
 
         self.devices = j["params"]
+        _LOGGER.debug(
+            "Awenta cloud list_devices returned %d unit(s): %s",
+            len(self.devices),
+            self.devices,
+        )
 
     async def websocket_loop(self, mac):
 
@@ -154,12 +165,14 @@ class AwentaAPI:
 
                     msg = await ws.recv()
                     data = json.loads(msg)
+                    _LOGGER.debug("Awenta cloud message for %s: %s", mac, data)
 
                     for callback in self.listeners:
                         callback(mac, data)
 
-            except Exception:
+            except Exception as err:
 
+                _LOGGER.debug("Awenta cloud websocket error for %s: %s", mac, err)
                 ws = self.ws.pop(mac, None)
                 if ws is not None:
                     try:
@@ -176,11 +189,17 @@ class AwentaAPI:
             # Fail loudly: a silently dropped command (e.g. a display press) would leave callers out of sync.
             raise HomeAssistantError(f"Awenta unit {mac} is not connected to the cloud")
 
-        payload["id"] = self.id_socket
-        payload["key"] = self.key_socket
-        payload["mac"] = mac
+        safe_log = {k: v for k, v in payload.items() if k not in ("id", "key")}
+        _LOGGER.debug("Awenta cloud send to %s: %s", mac, safe_log)
+
+        outbound = {
+            **payload,
+            "id": self.id_socket,
+            "key": self.key_socket,
+            "mac": mac,
+        }
 
         try:
-            await ws.send(json.dumps(payload))
+            await ws.send(json.dumps(outbound))
         except Exception as err:
             raise HomeAssistantError(f"Awenta unit {mac}: sending failed: {err}") from err

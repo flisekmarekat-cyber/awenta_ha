@@ -20,6 +20,8 @@ def _make_context(cert_path, key_path):
 
 class AwentaLocalAPI:
 
+    supports_synchro = False
+
     def __init__(self, hass, port, devices, directory, on_new_device):
 
         self.hass = hass
